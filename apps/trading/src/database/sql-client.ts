@@ -1,6 +1,7 @@
 import { BeforeApplicationShutdown, Injectable } from '@nestjs/common';
 import { createPool, type Pool } from 'mysql2/promise';
 import { MysqlStore } from './mysql.store.js';
+import type { SqlParameter } from './sql-tag.js';
 
 @Injectable()
 export class SqlClient implements BeforeApplicationShutdown {
@@ -8,9 +9,18 @@ export class SqlClient implements BeforeApplicationShutdown {
 
   constructor(private readonly store: MysqlStore) {}
 
-  async execute(text: string, values: readonly unknown[]): Promise<unknown[]> {
+  async execute(
+    text: string,
+    values: readonly SqlParameter[],
+  ): Promise<unknown[]> {
+    const parameters = [...values];
+    if (
+      parameters.some((value) => value !== null && typeof value !== 'string')
+    ) {
+      throw new TypeError('SQL parameters must be strings or null');
+    }
     const pool = await this.connection();
-    const [rows] = await pool.execute(text, [...values]);
+    const [rows] = await pool.execute(text, parameters);
     return rows as unknown[];
   }
 

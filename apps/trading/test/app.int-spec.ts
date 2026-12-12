@@ -9,6 +9,8 @@ import {
 } from '@vcx/testing';
 import { readFileSync } from 'node:fs';
 import { AppModule } from '../src/app.module.js';
+import { SqlClient } from '../src/database/sql-client.js';
+import { sql } from '../src/database/sql-tag.js';
 
 // The service is started with the adapter it uses, on its own port, with a store it starts itself.
 // The first start on a machine downloads MySQL first.
@@ -132,6 +134,59 @@ describe('the trading service, started alone', () => {
     ).toEqual({
       _entities: [{ id: '2', userId: 'u-bob', symbol: 'BTC-USD' }],
     });
+  });
+
+  test('returns decimal prices and fees for an entitled caller', async () => {
+    const source = `
+      query($symbol: String!) {
+        settlementPrice(symbol: $symbol)
+        highPrice(symbol: $symbol)
+        feesPaid(symbol: $symbol)
+      }
+    `;
+    const variables = { symbol: 'BTC-USD' };
+
+    expect(
+      await query(source, { token: tokenOf('u-alice'), variables }),
+    ).toEqual({
+      data: {
+        settlementPrice: '65000.00',
+        highPrice: '6550.00',
+        feesPaid: '9.63',
+      },
+    });
+    expect(
+      await query(source, { token: tokenOf('u-carol'), variables }),
+    ).toEqual({
+      data: {
+        settlementPrice: '65000.00',
+        highPrice: '6550.00',
+        feesPaid: '0.00',
+      },
+    });
+  });
+
+  test('reports an unknown market when the prepared query returns no rows', async () => {
+    const response = await query(
+      'query($symbol: String!) { settlementPrice(symbol: $symbol) }',
+      {
+        variables: { symbol: 'MISSING-USD' },
+      },
+    );
+
+    expect(response.errors?.[0]?.message).toBe(
+      'There is no market MISSING-USD',
+    );
+  });
+
+  test('round-trips ordered nullable bindings and exact decimals through MySQL', async () => {
+    const client = service.app.get(SqlClient);
+    const amount = '9007199254740993.01';
+    const statement = sql`SELECT CAST(${amount} AS DECIMAL(18, 2)) AS amount, ${null} AS optionalValue, ${'BTC-USD'} AS symbol`;
+
+    await expect(
+      client.execute(statement.text, statement.values),
+    ).resolves.toEqual([{ amount, optionalValue: null, symbol: 'BTC-USD' }]);
   });
 
   // What the gateway composes from: an order with a key that provides the user's key, and the user entity this service adds to.
