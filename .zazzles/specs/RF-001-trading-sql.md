@@ -9,12 +9,15 @@ The trading service passes a readonly array of unknown values to the
 prepared statement interface in `apps/trading/src/database/sql-client.ts`.
 Both the minimum clearing 3.23.1 and the stable 3.26.6 driver rejected
 this at compile time with TS2769. Other compatible changes can proceed.
-The application owner must approve the precise input domain and the
-upgrade revision before changing callers.
+The owner reviews the proposed input domain and upgrade revision on
+the tested draft. Keep the PR in draft through independent agent review,
+fixes and passing re-review. Only the owner can mark it ready.
 
 ## Proposed contract
 
-Inventory the trading call sites. Introduce an explicit SQL parameter
+Settlement and high price queries bind symbol strings. The fees query
+passes an empty list. Limit bindings to strings and SQL null. Preserve
+decimals as strings. Introduce an explicit SQL parameter
 type at the service boundary that covers the values the application
 actually uses. Validate any unknown inputs before passing them to the
 driver. Preserve placeholder binding, decimal precision, nullability,
